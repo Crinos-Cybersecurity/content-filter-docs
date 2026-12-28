@@ -10,7 +10,9 @@ All payloads and responses use JSON (`Content-Type: application/json`).
 - **Public routes (no `X-API-Key`):** `/v1/marketplace/azure/landing`,
   `/v1/marketplace/azure/webhook` and `/v1/marketplace/rapidapi/webhook` (the
   RapidAPI webhook requires `X-RapidAPI-Webhook-Secret`).
-- **Maximum `text` length:** 50,000 characters.
+- **Maximum `text` length:** depends on the plan — `FREE` 2,000, `BASIC` 5,000,
+  `PROFESSIONAL` 20,000, `ULTRA`/`MEGA`/`CUSTOM`/`ENTERPRISE` and static keys 50,000
+  characters. Texts above the plan limit return `422`.
 - **Opt-in audit:** `X-Enable-Audit-Log: true` records metadata only (endpoint,
   customer, count and detected types). The text itself is never stored.
 - **Locale:** required in PII Detect, PII Redact, GDPR/LGPD Score and Sensitive Risk
@@ -31,11 +33,12 @@ forwards these headers, which the backend validates:
 | `X-RapidAPI-Subscription` | No | Mapped to a plan tier via `RAPIDAPI_PLAN_MAPPING`; missing defaults to `FREE` |
 
 Default subscription mapping: `FREE -> FREE`, `BASIC -> BASIC`, `PRO -> PROFESSIONAL`,
-`ULTRA -> ENTERPRISE`, `MEGA -> ENTERPRISE`, `CUSTOM -> ENTERPRISE`. Override with
+`ULTRA -> ULTRA`, `MEGA -> MEGA`, `CUSTOM -> CUSTOM`. Override with
 `RAPIDAPI_PLAN_MAPPING` (comma-separated `SUBSCRIPTION=PLAN_TIER`). Unknown
 subscriptions and invalid mapping configuration return `403`/`500`.
 
-The mapped plan is applied to the per-second rate limit and monthly quota. When
+The mapped plan is applied to the per-second rate limit, the monthly quota and the
+maximum text length. When
 Redis is configured, the customer record is created or synchronized on each request
 if the plan changed. Revoked or suspended customers are rejected with `403` and are
 not reactivated by request headers; use the RapidAPI webhook to revoke a subscription
@@ -316,7 +319,7 @@ or product processing.
 | `400` | Domain error (e.g. unknown subscription, unmapped planId, webhook payload without subscriber identifier) |
 | `401` | Missing `X-API-Key` or RapidAPI subscriber identity |
 | `403` | Invalid API key, inactive/suspended/revoked customer, invalid RapidAPI proxy secret/host/webhook secret or unknown RapidAPI subscription |
-| `422` | Invalid payload, empty text, text > 50,000 characters or invalid locale |
+| `422` | Invalid payload, empty text, text above the plan maximum length or invalid locale |
 | `429` | Rate limit exceeded; `Retry-After` header gives the seconds to wait |
 | `500` | Missing/invalid server configuration (e.g. API key, `RAPIDAPI_PROXY_SECRET`, `RAPIDAPI_WEBHOOK_SECRET`, `RAPIDAPI_PLAN_MAPPING`, missing `REDIS_URL` for the RapidAPI webhook or LLM key) |
 | `502` | Unexpected AI provider error or upstream failure |
@@ -337,10 +340,13 @@ The limit is counted per API key in a fixed window:
 - Static keys (`API_KEYS`): use `RATE_LIMIT_MAX_REQUESTS` /
   `RATE_LIMIT_WINDOW_SECONDS` (default 60 req / 60 s).
 - Marketplace customers (including RapidAPI subscribers mapped to a plan): use their plan limits:
-  - `FREE`: 1 request/s and 100 requests/month
-  - `BASIC`: 10 requests/s and 1,000 requests/month
-  - `PROFESSIONAL`: 100 requests/s and 10,000 requests/month
-  - `ENTERPRISE`: 1,000 requests/s and 100,000 requests/month
+  - `FREE`: 1 request/s, 100 requests/month, 2,000 chars max
+  - `BASIC`: 10 requests/s, 1,000 requests/month, 5,000 chars max
+  - `PROFESSIONAL`: 100 requests/s, 10,000 requests/month, 20,000 chars max
+  - `ULTRA`: 300 requests/s, 50,000 requests/month, 50,000 chars max
+  - `MEGA`: 1,000 requests/s, 250,000 requests/month, 50,000 chars max
+  - `CUSTOM`: 1,000 requests/s, 1,000,000 requests/month, 50,000 chars max
+  - `ENTERPRISE`: 1,000 requests/s, 100,000 requests/month, 50,000 chars max
 
 The per-second limit uses a fixed 1-second window. The monthly quota is counted per
 calendar month (UTC); exceeding either limit returns `429` with `Retry-After`.

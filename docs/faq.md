@@ -55,8 +55,9 @@ language** — that is why it does not require `locale`.
 
 ## Can I send text of any size?
 
-No. The `text` field is limited to 50,000 characters. Empty or oversized texts return
-`422`.
+No. The `text` limit depends on the plan: `FREE` 2,000 characters, `BASIC` 5,000,
+`PROFESSIONAL` 20,000, and 50,000 for `ULTRA`/`MEGA`/`CUSTOM`/`ENTERPRISE` and static
+keys. Empty texts and texts above the plan limit return `422`.
 
 ## What is the compliance score?
 
@@ -68,7 +69,9 @@ is always calculated deterministically from the detected entities.
 
 Per API key. Marketplace customers use their plan limits: `FREE` 1 req/s and 100
 req/month; `BASIC` 10 req/s and 1,000 req/month; `PROFESSIONAL` 100 req/s and 10,000
-req/month; `ENTERPRISE` 1,000 req/s and 100,000 req/month. The per-second window is
+req/month; `ULTRA` 300 req/s and 50,000 req/month; `MEGA` 1,000 req/s and 250,000
+req/month; `CUSTOM` 1,000 req/s and 1,000,000 req/month; `ENTERPRISE` 1,000 req/s and
+100,000 req/month. The per-second window is
 fixed at 1 second and the monthly quota resets at the beginning of each calendar month
 (UTC). Static keys use `RATE_LIMIT_MAX_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS`. When
 either limit is exceeded, the response is `429` with `Retry-After`. See

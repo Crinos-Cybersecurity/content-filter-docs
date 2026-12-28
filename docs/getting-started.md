@@ -44,7 +44,7 @@ Main variables:
 | `AZURE_MARKETPLACE_API_BASE_URL` | No | Azure Marketplace API base URL |
 | `RAPIDAPI_PROXY_SECRET` | RapidAPI integration | Per-API proxy secret from the RapidAPI Provider Dashboard (Security tab); every RapidAPI request must send it in `X-RapidAPI-Proxy-Secret` |
 | `RAPIDAPI_HOST` | No | Expected `X-RapidAPI-Host` value (e.g. `content-filter.p.rapidapi.com`); when set, mismatches are rejected with `403` |
-| `RAPIDAPI_PLAN_MAPPING` | No | Maps `X-RapidAPI-Subscription` to a plan tier (default `FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ENTERPRISE,MEGA=ENTERPRISE,CUSTOM=ENTERPRISE`) |
+| `RAPIDAPI_PLAN_MAPPING` | No | Maps `X-RapidAPI-Subscription` to a plan tier (default `FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ULTRA,MEGA=MEGA,CUSTOM=CUSTOM`) |
 | `RAPIDAPI_WEBHOOK_SECRET` | RapidAPI webhook | Secret checked against `X-RapidAPI-Webhook-Secret` on `/v1/marketplace/rapidapi/webhook`; falls back to `RAPIDAPI_PROXY_SECRET` when empty |
 
 Without `API_KEYS` (and without a marketplace customer registry in Redis), the API is
@@ -196,7 +196,7 @@ never persisted or logged.
 | --- | --- |
 | `401` | Missing `X-API-Key` or RapidAPI subscriber identity |
 | `403` | Invalid API key, inactive/suspended/revoked subscription, invalid RapidAPI proxy secret/host/webhook secret or unsupported RapidAPI plan |
-| `422` | Empty, missing or oversized (> 50,000 chars) text; invalid/unsupported locale |
+| `422` | Empty, missing or oversized text (above the plan limit: FREE 2,000 / BASIC 5,000 / PROFESSIONAL 20,000 / others 50,000 chars); invalid/unsupported locale |
 | `429` | Rate limit exceeded (response includes `Retry-After`) |
 | `500` | Missing/invalid server configuration (e.g. no API key, missing `RAPIDAPI_PROXY_SECRET`/`RAPIDAPI_WEBHOOK_SECRET` or `REDIS_URL` for the webhook, invalid `RAPIDAPI_PLAN_MAPPING` or missing LLM key) |
 | `502` | Unexpected AI provider error or upstream failure |

@@ -138,8 +138,9 @@ DeepSeek.
 ## Marketplace, customers and plans
 
 Marketplace customers have their own identity: `Customer` with our issued `api_key`,
-`marketplace`, `marketplace_subscription_id`, `plan` (`FREE`, `BASIC`, `PROFESSIONAL`,
-`ENTERPRISE`) and `status` (`PENDING_ACTIVATION`, `ACTIVE`, `SUSPENDED`, `UNSUBSCRIBED`).
+`marketplace`, `marketplace_subscription_id`, `plan` (`FREE`, `BASIC`, `PROFESSIONAL`, `ENTERPRISE`,
+`ULTRA`, `MEGA`, `CUSTOM`) and `status` (`PENDING_ACTIVATION`, `ACTIVE`, `SUSPENDED`,
+`UNSUBSCRIBED`).
 The registry lives in Redis (`RedisCustomerRepository`) with indexes by API key and by
 subscription.
 
@@ -148,7 +149,8 @@ subscription.
   stored). Revoked or suspended customers are rejected and not reactivated by
   request headers.
 - **Rate limit:** uses the customer's plan limit when present; static keys use the
-  environment global limit.
+  environment global limit. The plan also caps the maximum text length per request
+  (`FREE` 2,000, `BASIC` 5,000, `PROFESSIONAL` 20,000, others/static 50,000 chars).
 - **Azure Marketplace:** implemented with landing page, token resolution, activation,
   operations webhook and acknowledgement. `Subscribe`/`Reinstate`/`Suspend`/`Unsubscribe`
   and `ChangePlan` are applied; `ChangeQuantity` is acknowledged and ignored.

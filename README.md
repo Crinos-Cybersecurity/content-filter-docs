@@ -97,12 +97,15 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting channel.
 
 ## Plans and rate limits
 
-| Plan | Rate limit | Monthly quota | Best for |
-| --- | --- | --- | --- |
-| **FREE** | 1 request / s | 100 requests / month | Evaluation and prototyping |
-| **BASIC** | 10 requests / s | 1,000 requests / month | Pilots, validation and low volume |
-| **PROFESSIONAL** | 100 requests / s | 10,000 requests / month | Production products and support workflows |
-| **ENTERPRISE** | 1,000 requests / s | 100,000 requests / month | High volume, multiple replicas and critical integrations |
+| Plan | Rate limit | Monthly quota | Max text | Best for |
+| --- | --- | --- | --- | --- |
+| **FREE** | 1 request / s | 100 requests / month | 2,000 chars | Evaluation and prototyping |
+| **BASIC** | 10 requests / s | 1,000 requests / month | 5,000 chars | Pilots, validation and low volume |
+| **PROFESSIONAL** | 100 requests / s | 10,000 requests / month | 20,000 chars | Production products and support workflows |
+| **ULTRA** | 300 requests / s | 50,000 requests / month | 50,000 chars | High-volume products |
+| **MEGA** | 1,000 requests / s | 250,000 requests / month | 50,000 chars | Very high volume and multiple replicas |
+| **CUSTOM** | 1,000 requests / s | 1,000,000 requests / month | 50,000 chars | Negotiated custom quotas |
+| **ENTERPRISE** | 1,000 requests / s | 100,000 requests / month | 50,000 chars | Azure Marketplace enterprise tier |
 
 Marketplaces supported in the domain: **Azure**, **AWS**, **GCP** and **RapidAPI**.
 Azure onboarding (landing page, activation and webhook) is implemented, and RapidAPI

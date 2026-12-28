@@ -1,17 +1,20 @@
 # Plans, rate limits and marketplaces
 
 Content Filter combines generic commercial plans with cloud marketplace integrations.
-The plan defines the customer's rate limit and monthly quota; the marketplace defines how the customer
-is onboarded, billed and controlled.
+The plan defines the customer's rate limit, monthly quota and maximum text length;
+the marketplace defines how the customer is onboarded, billed and controlled.
 
 ## Plans and limits
 
-| Plan (`PlanTier`) | Requests per second | Monthly quota | Best for |
-| --- | --- | --- | --- |
-| `FREE` | 1 | 100 | Evaluation and prototyping |
-| `BASIC` | 10 | 1,000 | Pilots, testing and low volume |
-| `PROFESSIONAL` | 100 | 10,000 | Production products and support workflows |
-| `ENTERPRISE` | 1,000 | 100,000 | High volume, multiple replicas and critical integrations |
+| Plan (`PlanTier`) | Requests per second | Monthly quota | Max text | Best for |
+| --- | --- | --- | --- | --- |
+| `FREE` | 1 | 100 | 2,000 chars | Evaluation and prototyping |
+| `BASIC` | 10 | 1,000 | 5,000 chars | Pilots, testing and low volume |
+| `PROFESSIONAL` | 100 | 10,000 | 20,000 chars | Production products and support workflows |
+| `ULTRA` | 300 | 50,000 | 50,000 chars | High-volume products |
+| `MEGA` | 1,000 | 250,000 | 50,000 chars | Very high volume and multiple replicas |
+| `CUSTOM` | 1,000 | 1,000,000 | 50,000 chars | Negotiated custom quotas |
+| `ENTERPRISE` | 1,000 | 100,000 | 50,000 chars | Azure Marketplace enterprise tier |
 
 Both limits are counted per API key:
 
@@ -19,7 +22,7 @@ Both limits are counted per API key:
 - **Monthly quota:** request count per calendar month (UTC), resetting at the start of
   each month.
 
-When either limit is exceeded, the API returns `429` with a `Retry-After` header. Quota
+Texts longer than the plan's maximum length are rejected with `422`. When either request limit (per-second or monthly) is exceeded, the API returns `429` with a `Retry-After` header. Static keys use the global 50,000-character limit. Quota
 counters use Redis when `REDIS_URL` is configured (shared across replicas); otherwise
 they live in process memory (single replica only).
 
@@ -63,9 +66,9 @@ For RapidAPI, the default mapping from `X-RapidAPI-Subscription` is:
 | `FREE` | `FREE` |
 | `BASIC` | `BASIC` |
 | `PRO` | `PROFESSIONAL` |
-| `ULTRA` | `ENTERPRISE` |
-| `MEGA` | `ENTERPRISE` |
-| `CUSTOM` | `ENTERPRISE` |
+| `ULTRA` | `ULTRA` |
+| `MEGA` | `MEGA` |
+| `CUSTOM` | `CUSTOM` |
 
 
 ## RapidAPI flow
@@ -189,7 +192,7 @@ AZURE_MARKETPLACE_API_BASE_URL=https://marketplaceapi.microsoft.com/api
 RAPIDAPI_PROXY_SECRET=
 RAPIDAPI_HOST=
 RAPIDAPI_WEBHOOK_SECRET=
-RAPIDAPI_PLAN_MAPPING=FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ENTERPRISE,MEGA=ENTERPRISE,CUSTOM=ENTERPRISE
+RAPIDAPI_PLAN_MAPPING=FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ULTRA,MEGA=MEGA,CUSTOM=CUSTOM
 ```
 
 ## Implementation notes

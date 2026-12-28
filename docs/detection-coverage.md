@@ -104,7 +104,7 @@ Multiple categories can be returned for the same text. Each finding may include 
 
 ## Known limitations
 
-- All endpoints accept texts up to **50,000 characters**.
+- All endpoints accept texts up to the plan limit: `FREE` 2,000, `BASIC` 5,000, `PROFESSIONAL` 20,000, and 50,000 for `ULTRA`/`MEGA`/`CUSTOM`/`ENTERPRISE` and static keys.
 - `PASSPORT` and `BIRTHDAY` combine pattern and context detection, so they are
   best-effort.
 - PII detection is deterministic and local; content moderation depends on the configured
