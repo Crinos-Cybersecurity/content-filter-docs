@@ -1,6 +1,6 @@
 # Getting started
 
-Privacy Filter is an HTTP API (FastAPI) that processes text in memory and returns
+Content Filter is an HTTP API (FastAPI) that processes text in memory and returns
 structured JSON. You do not need to install an agent, train a model or write detection
 rules: configure the API key, start the service and make requests.
 
@@ -42,6 +42,10 @@ Main variables:
 | `AZURE_CLIENT_ID` | Azure Marketplace only | App Registration client ID |
 | `AZURE_CLIENT_SECRET` | Azure Marketplace only | App Registration client secret |
 | `AZURE_MARKETPLACE_API_BASE_URL` | No | Azure Marketplace API base URL |
+| `RAPIDAPI_PROXY_SECRET` | RapidAPI integration | Per-API proxy secret from the RapidAPI Provider Dashboard (Security tab); every RapidAPI request must send it in `X-RapidAPI-Proxy-Secret` |
+| `RAPIDAPI_HOST` | No | Expected `X-RapidAPI-Host` value (e.g. `content-filter.p.rapidapi.com`); when set, mismatches are rejected with `403` |
+| `RAPIDAPI_PLAN_MAPPING` | No | Maps `X-RapidAPI-Subscription` to a plan tier (default `FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ENTERPRISE,MEGA=ENTERPRISE,CUSTOM=ENTERPRISE`) |
+| `RAPIDAPI_WEBHOOK_SECRET` | RapidAPI webhook | Secret checked against `X-RapidAPI-Webhook-Secret` on `/v1/marketplace/rapidapi/webhook`; falls back to `RAPIDAPI_PROXY_SECRET` when empty |
 
 Without `API_KEYS` (and without a marketplace customer registry in Redis), the API is
 **fail-closed**: product endpoints return `500` explaining that no API key is configured.
@@ -59,8 +63,8 @@ OpenAPI schema at `http://localhost:8000/openapi.json`.
 ## 3. Or use Docker
 
 ```bash
-docker build -t privacy-filter .
-docker run -p 8000:8000 -e API_KEYS=replace-with-a-strong-key privacy-filter
+docker build -t content-filter .
+docker run -p 8000:8000 -e API_KEYS=replace-with-a-strong-key content-filter
 ```
 
 With Redis (shared rate limiting and marketplace):
@@ -82,6 +86,27 @@ The API accepts two key sources:
 1. Static `API_KEYS` list from the environment (admin/dev use, always active).
 2. Marketplace customer registry in Redis with `ACTIVE` status (issued during
    onboarding). A suspended or canceled customer loses access immediately.
+
+### RapidAPI requests
+
+When the API is published behind RapidAPI, consumers authenticate with their
+RapidAPI key (`X-RapidAPI-Key`) and `X-RapidAPI-Host`; RapidAPI's runtime adds the
+proxy headers. The backend accepts those requests without `X-API-Key` when:
+
+- `X-RapidAPI-Proxy-Secret` matches `RAPIDAPI_PROXY_SECRET` (constant-time check);
+- `X-RapidAPI-Host` matches `RAPIDAPI_HOST` (when that variable is configured);
+- the subscriber is identified by `X-RapidAPI-Key` (or `X-RapidAPI-User` when the
+  proxy does not forward the key); the raw key is hashed, never stored;
+- `X-RapidAPI-Subscription` maps to a plan through `RAPIDAPI_PLAN_MAPPING`.
+
+The mapped plan (per-second limit and monthly quota) is enforced automatically, and
+the customer record is created or updated on demand when Redis is configured.
+
+For immediate revocation, configure RapidAPI to call
+`POST /v1/marketplace/rapidapi/webhook` with `X-RapidAPI-Webhook-Secret`. A
+cancellation event marks the customer as `UNSUBSCRIBED` in Redis right away; the
+next request from that subscriber returns `403`. Redis and
+`RAPIDAPI_WEBHOOK_SECRET` are required for this flow.
 
 ## 5. First request — PII Detect
 
@@ -169,11 +194,11 @@ never persisted or logged.
 
 | Status | When it occurs |
 | --- | --- |
-| `401` | Missing `X-API-Key` |
-| `403` | Invalid API key or inactive/suspended subscription |
+| `401` | Missing `X-API-Key` or RapidAPI subscriber identity |
+| `403` | Invalid API key, inactive/suspended/revoked subscription, invalid RapidAPI proxy secret/host/webhook secret or unsupported RapidAPI plan |
 | `422` | Empty, missing or oversized (> 50,000 chars) text; invalid/unsupported locale |
 | `429` | Rate limit exceeded (response includes `Retry-After`) |
-| `500` | Missing/invalid server configuration (e.g. no API key, missing LLM key) |
+| `500` | Missing/invalid server configuration (e.g. no API key, missing `RAPIDAPI_PROXY_SECRET`/`RAPIDAPI_WEBHOOK_SECRET` or `REDIS_URL` for the webhook, invalid `RAPIDAPI_PLAN_MAPPING` or missing LLM key) |
 | `502` | Unexpected AI provider error or upstream failure |
 | `503` | AI provider unavailable, timeout or connection failure |
 

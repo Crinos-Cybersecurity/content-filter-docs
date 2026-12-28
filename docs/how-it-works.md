@@ -1,6 +1,6 @@
 # How it works and architecture
 
-Privacy Filter is a FastAPI application organized with clean architecture: the domain
+Content Filter is a FastAPI application organized with clean architecture: the domain
 does not depend on frameworks, HTTP or external SDKs; use cases orchestrate business
 rules; infrastructure implements ports; the HTTP interface only translates schemas.
 
@@ -143,15 +143,23 @@ Marketplace customers have their own identity: `Customer` with our issued `api_k
 The registry lives in Redis (`RedisCustomerRepository`) with indexes by API key and by
 subscription.
 
-- **API key:** accepted if it is in `API_KEYS` or belongs to an `ACTIVE` customer.
+- **API key:** accepted if it is in `API_KEYS`, belongs to an `ACTIVE` customer, or
+  comes as a validated RapidAPI proxy request (raw RapidAPI keys are hashed, never
+  stored). Revoked or suspended customers are rejected and not reactivated by
+  request headers.
 - **Rate limit:** uses the customer's plan limit when present; static keys use the
   environment global limit.
 - **Azure Marketplace:** implemented with landing page, token resolution, activation,
   operations webhook and acknowledgement. `Subscribe`/`Reinstate`/`Suspend`/`Unsubscribe`
   and `ChangePlan` are applied; `ChangeQuantity` is acknowledged and ignored.
-- **Other marketplaces:** `AWS`, `GCP` and `RapidAPI` exist in the `Marketplace` domain,
-  but their onboarding integrations sit behind their own ports and are not implemented
-  yet.
+- **RapidAPI:** proxy authentication is implemented through `X-RapidAPI-Proxy-Secret`
+  (plus optional `X-RapidAPI-Host`), subscriber identity is hashed from
+  `X-RapidAPI-Key`/`X-RapidAPI-User`, and `X-RapidAPI-Subscription` is mapped to a
+  `PlanTier`. Customers are synchronized lazily on each request, and
+  `POST /v1/marketplace/rapidapi/webhook` (authenticated by
+  `X-RapidAPI-Webhook-Secret`) applies cancellation/activation events immediately.
+- **Other marketplaces:** `AWS` and `GCP` exist in the `Marketplace` domain, but their
+  onboarding integrations sit behind their own ports and are not implemented yet.
 
 Full details in [plans.md](plans.md).
 

@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-## What exactly does Privacy Filter do?
+## What exactly does Content Filter do?
 
 It exposes an API that analyzes text to locate personal/sensitive data, anonymize PII,
 generate GDPR/LGPD compliance opinions, classify risk and moderate abusive content. All
@@ -77,8 +77,11 @@ either limit is exceeded, the response is `429` with `Retry-After`. See
 ## Do I need Redis?
 
 For normal product endpoint usage, no: without `REDIS_URL`, rate limiting uses an
-in-memory counter (single replica). Redis is **required** for the marketplace onboarding
-flow and recommended for multiple replicas.
+in-memory counter (single replica). Redis is **required** for the Azure Marketplace
+onboarding flow and for immediate RapidAPI revocation through the webhook, and is
+recommended for multiple replicas. RapidAPI still works without Redis (limits are
+enforced from the request's plan headers and customer state), but revocation cannot
+be persisted across requests.
 
 ## How does authentication work?
 
@@ -87,12 +90,33 @@ or belong to an active customer stored in Redis. The API is fail-closed: with no
 configured it returns `500`; a missing key returns `401`; an invalid key or inactive
 customer returns `403`.
 
+When called through RapidAPI, consumers authenticate with `X-RapidAPI-Key` and
+`X-RapidAPI-Host`. RapidAPI forwards `X-RapidAPI-Proxy-Secret`, which the backend
+validates against `RAPIDAPI_PROXY_SECRET`, and the subscriber plan in
+`X-RapidAPI-Subscription`. The RapidAPI key itself is hashed (SHA-256) and never
+stored raw. Revoked or suspended subscribers are rejected with `403` and are not
+reactivated by incoming request headers.
+
 ## Which marketplaces are supported?
 
-Azure is implemented end to end. `AWS`, `GCP` and `RapidAPI` exist in the `Marketplace`
-domain and plans, but onboarding integrations are still pending. See [plans.md](plans.md).
+Azure is implemented end to end (landing page, activation and operations webhook).
+RapidAPI is implemented at the backend proxy layer: `X-RapidAPI-Proxy-Secret` and
+optional host validation, subscription-to-plan mapping, hash-based subscriber identity,
+lazy customer synchronization and a subscription lifecycle webhook that revokes a
+canceled subscription immediately (`POST /v1/marketplace/rapidapi/webhook`). `AWS`
+and `GCP` exist in the `Marketplace` domain, but onboarding integrations are still
+pending. See [plans.md](plans.md).
 
-## Does Privacy Filter replace a legal team or DPO?
+## How does immediate RapidAPI subscription revocation work?
+
+RapidAPI calls `POST /v1/marketplace/rapidapi/webhook` with the header
+`X-RapidAPI-Webhook-Secret` matching `RAPIDAPI_WEBHOOK_SECRET` (or the configured
+`RAPIDAPI_PROXY_SECRET` as fallback). A cancellation/unsubscription event sets the
+customer to `UNSUBSCRIBED` in Redis; the next request from that subscriber is rejected
+with `403` before rate limiting or product processing. Activation events can set the
+customer back to `ACTIVE`. `REDIS_URL` is required for this immediate flow.
+
+## Does Content Filter replace a legal team or DPO?
 
 No. It automates technical triage, anonymization and the generation of opinions and
 recommendations, but legal and business decisions remain with your team.

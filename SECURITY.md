@@ -1,8 +1,8 @@
 # Security Policy
 
-Privacy Filter handles personal data and sensitive content, so we hold our own security
+Content Filter handles personal data and sensitive content, so we hold our own security
 to the same standard we ask of our users. If you believe you have found a vulnerability
-in Privacy Filter, the API or this repository, we want to hear about it.
+in Content Filter, the API or this repository, we want to hear about it.
 
 ## Reporting a vulnerability
 
@@ -33,7 +33,7 @@ Include as much of the following as you can:
 
 In scope:
 
-- The Privacy Filter API and endpoints documented in `docs/api-reference.md`
+- The Content Filter API and endpoints documented in `docs/api-reference.md`
 - LLM integrations (Anthropic and DeepSeek) used by the LLM products
 - The Azure Marketplace integration implemented by the application
 - The content of this documentation repository
@@ -52,4 +52,4 @@ We will not pursue legal action against researchers who:
 - Test only systems they own or have explicit permission to test
 - Report findings privately and give us reasonable time to fix them before disclosure
 
-Thank you for helping keep Privacy Filter — and everyone who depends on it — safe.
+Thank you for helping keep Content Filter — and everyone who depends on it — safe.

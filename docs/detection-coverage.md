@@ -1,6 +1,6 @@
 # Detection and moderation coverage
 
-Privacy Filter recognizes **41 sensitive entity types** across **29 locales** in **6
+Content Filter recognizes **41 sensitive entity types** across **29 locales** in **6
 languages**, plus **10 abusive content categories** via LLM.
 
 ## Sensitive entity types

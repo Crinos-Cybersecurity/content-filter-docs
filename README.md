@@ -1,4 +1,4 @@
-# Privacy Filter
+# Content Filter
 
 **Find, redact, classify and monitor personal data before it becomes a liability.**
 
@@ -10,12 +10,12 @@ single detection engine: **PII Detect**, **PII Redact**, **GDPR/LGPD Score**,
 
 ---
 
-> **About this repository** — This is the public home for Privacy Filter documentation
+> **About this repository** — This is the public home for Content Filter documentation
 > and landing material. The product source code is proprietary and not published here.
 
-## What is Privacy Filter?
+## What is Content Filter?
 
-Privacy Filter implements **a single detection engine for personal and sensitive data**
+Content Filter implements **a single detection engine for personal and sensitive data**
 — based on deterministic regex, NLP in Portuguese, English, French, Spanish, German and
 Italian, and spaCy models — and exposes it through different commercial products. Every
 product reuses the same engine, keeping coverage consistent and marginal cost low.
@@ -40,7 +40,7 @@ are also public routes for the Azure Marketplace onboarding flow.
 
 ## Who it is for
 
-| Audience | The problem | What Privacy Filter changes |
+| Audience | The problem | What Content Filter changes |
 | --- | --- | --- |
 | **Product teams** | Personal data appears in chats, tickets and forms before any review. | Detection and anonymization in one API call, with multi-locale coverage. |
 | **DPOs, legal and compliance** | Reviewing policies, contracts and forms manually doesn't scale. | Objective opinion with score, findings and actionable recommendations in seconds. |
@@ -104,9 +104,11 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting channel.
 | **PROFESSIONAL** | 100 requests / s | 10,000 requests / month | Production products and support workflows |
 | **ENTERPRISE** | 1,000 requests / s | 100,000 requests / month | High volume, multiple replicas and critical integrations |
 
-Marketplaces supported in the domain: **Azure**, **AWS**, **GCP** and **RapidAPI**. Full
-onboarding integration is implemented for Azure; the others are prepared in the
-customer/plan model. Details in [docs/plans.md](docs/plans.md).
+Marketplaces supported in the domain: **Azure**, **AWS**, **GCP** and **RapidAPI**.
+Azure onboarding (landing page, activation and webhook) is implemented, and RapidAPI
+proxy authentication, plan mapping, customer synchronization and a subscription
+revocation webhook are implemented at the backend layer. AWS and GCP are prepared in
+the customer/plan model. Details in [docs/plans.md](docs/plans.md).
 
 ## Getting started
 
@@ -129,9 +131,9 @@ The complete guide is in [docs/getting-started.md](docs/getting-started.md). In 
 ## Contact
 
 - Organization: [Crinos Cybersecurity](https://github.com/Crinos-Cybersecurity)
-- Documentation repository: [privacy-filter-docs](https://github.com/Crinos-Cybersecurity/privacy-filter-docs)
+- Documentation repository: [content-filter-docs](https://github.com/Crinos-Cybersecurity/content-filter-docs)
 
 ---
 
-© Crinos Cybersecurity. Privacy Filter is a Crinos Cybersecurity product. All rights
+© Crinos Cybersecurity. Content Filter is a Crinos Cybersecurity product. All rights
 reserved — see [LICENSE](LICENSE).

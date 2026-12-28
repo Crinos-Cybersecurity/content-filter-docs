@@ -5,15 +5,41 @@ All payloads and responses use JSON (`Content-Type: application/json`).
 
 ## Authentication and common rules
 
-- **Required header on products:** `X-API-Key: <your-key>`
-- **Public routes:** only `/v1/marketplace/azure/landing` and
-  `/v1/marketplace/azure/webhook`.
+- **Required header on products:** `X-API-Key: <your-key>`, or the RapidAPI
+  proxy headers described below when called through RapidAPI.
+- **Public routes (no `X-API-Key`):** `/v1/marketplace/azure/landing`,
+  `/v1/marketplace/azure/webhook` and `/v1/marketplace/rapidapi/webhook` (the
+  RapidAPI webhook requires `X-RapidAPI-Webhook-Secret`).
 - **Maximum `text` length:** 50,000 characters.
 - **Opt-in audit:** `X-Enable-Audit-Log: true` records metadata only (endpoint,
   customer, count and detected types). The text itself is never stored.
 - **Locale:** required in PII Detect, PII Redact, GDPR/LGPD Score and Sensitive Risk
   Classifier; it must be one of the 29 supported locales. It is not used by Content
   Moderation.
+
+### RapidAPI authentication
+
+Requests routed through RapidAPI do not require `X-API-Key`. RapidAPI's runtime
+forwards these headers, which the backend validates:
+
+| Header | Required | Purpose |
+| --- | --- | --- |
+| `X-RapidAPI-Proxy-Secret` | Yes | Must match `RAPIDAPI_PROXY_SECRET`; requests with a missing or wrong secret return `403` |
+| `X-RapidAPI-Host` | When `RAPIDAPI_HOST` is set | Must match the configured host; mismatches return `403` |
+| `X-RapidAPI-Key` | Yes (or `X-RapidAPI-User`) | Subscriber identity; the value is SHA-256 hashed and never stored raw |
+| `X-RapidAPI-User` | Fallback | Used when the proxy does not forward `X-RapidAPI-Key` |
+| `X-RapidAPI-Subscription` | No | Mapped to a plan tier via `RAPIDAPI_PLAN_MAPPING`; missing defaults to `FREE` |
+
+Default subscription mapping: `FREE -> FREE`, `BASIC -> BASIC`, `PRO -> PROFESSIONAL`,
+`ULTRA -> ENTERPRISE`, `MEGA -> ENTERPRISE`, `CUSTOM -> ENTERPRISE`. Override with
+`RAPIDAPI_PLAN_MAPPING` (comma-separated `SUBSCRIPTION=PLAN_TIER`). Unknown
+subscriptions and invalid mapping configuration return `403`/`500`.
+
+The mapped plan is applied to the per-second rate limit and monthly quota. When
+Redis is configured, the customer record is created or synchronized on each request
+if the plan changed. Revoked or suspended customers are rejected with `403` and are
+not reactivated by request headers; use the RapidAPI webhook to revoke a subscription
+immediately.
 
 ## 1. PII Detect
 
@@ -236,16 +262,63 @@ Handled operations:
 - `ChangePlan` → updates `plan` according to the mapped `planId`
 - `ChangeQuantity` → acknowledged and ignored (the product is not seat-licensed)
 
+## 8. RapidAPI subscription webhook
+
+`POST /v1/marketplace/rapidapi/webhook`
+
+**Public** route called by RapidAPI to notify subscription lifecycle changes. It
+does not use `X-API-Key`; instead it requires `X-RapidAPI-Webhook-Secret` matching
+`RAPIDAPI_WEBHOOK_SECRET` (or `X-RapidAPI-Proxy-Secret` matching
+`RAPIDAPI_PROXY_SECRET` as a fallback). Missing/wrong secret returns `403`; an
+unconfigured secret returns `500`; a cancellation payload without a subscriber
+identifier returns `400`. `REDIS_URL` is required to persist the revocation.
+
+**Request**
+
+```http
+POST /v1/marketplace/rapidapi/webhook
+X-RapidAPI-Webhook-Secret: <secret>
+Content-Type: application/json
+
+{
+  "event": "subscription.cancelled",
+  "user": "rapidapi-username"
+}
+```
+
+Accepted identifier fields (aliases and identifiers nested under `data`, `payload`
+or `subscription` are also accepted): `user`/`username`/`rapidapi_user`,
+`api_key`/`rapidapi_key`, `subscription_id`/`subscriptionId` and
+`customer_id`/`customerId`. The internal subscriber ID is derived with the same
+SHA-256 scheme used for RapidAPI authentication; raw keys are never stored.
+
+- **Revocation events:** event/status containing `cancel`, `unsubscribe`, `revoke`,
+  `expired`, `delete` or `inactive` (for example `subscription.cancelled`,
+  `subscription.canceled`, `subscription.unsubscribed`, `subscription.deleted` or
+  status `CANCELED`) mark the customer as `UNSUBSCRIBED` immediately. If the
+  subscriber has not made a request yet, a revoked placeholder record is created so
+  a later request cannot activate it.
+- **Activation events:** `subscription.created`, `subscription.activated`,
+  `subscription.reinstated` or status `ACTIVE` mark the customer as `ACTIVE`, allowing
+  a new subscription to lift a prior revocation.
+- **Other events** are acknowledged idempotently as `204` without changes.
+
+**Response `204`** (no body)
+
+After revocation, the next product request from that subscriber is rejected with
+`403` (`{"detail": "RapidAPI subscription is not active."}`) before rate limiting
+or product processing.
+
 ## Error codes
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Domain error (e.g. unknown subscription, unmapped planId) |
-| `401` | Missing `X-API-Key` |
-| `403` | Invalid API key or inactive/suspended customer |
+| `400` | Domain error (e.g. unknown subscription, unmapped planId, webhook payload without subscriber identifier) |
+| `401` | Missing `X-API-Key` or RapidAPI subscriber identity |
+| `403` | Invalid API key, inactive/suspended/revoked customer, invalid RapidAPI proxy secret/host/webhook secret or unknown RapidAPI subscription |
 | `422` | Invalid payload, empty text, text > 50,000 characters or invalid locale |
 | `429` | Rate limit exceeded; `Retry-After` header gives the seconds to wait |
-| `500` | Missing/invalid server configuration (e.g. API key or LLM key) |
+| `500` | Missing/invalid server configuration (e.g. API key, `RAPIDAPI_PROXY_SECRET`, `RAPIDAPI_WEBHOOK_SECRET`, `RAPIDAPI_PLAN_MAPPING`, missing `REDIS_URL` for the RapidAPI webhook or LLM key) |
 | `502` | Unexpected AI provider error or upstream failure |
 | `503` | AI provider unavailable, timeout or connection failure |
 
@@ -263,7 +336,7 @@ The limit is counted per API key in a fixed window:
 
 - Static keys (`API_KEYS`): use `RATE_LIMIT_MAX_REQUESTS` /
   `RATE_LIMIT_WINDOW_SECONDS` (default 60 req / 60 s).
-- Marketplace customers: use their plan limits:
+- Marketplace customers (including RapidAPI subscribers mapped to a plan): use their plan limits:
   - `FREE`: 1 request/s and 100 requests/month
   - `BASIC`: 10 requests/s and 1,000 requests/month
   - `PROFESSIONAL`: 100 requests/s and 10,000 requests/month

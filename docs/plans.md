@@ -1,6 +1,6 @@
 # Plans, rate limits and marketplaces
 
-Privacy Filter combines generic commercial plans with cloud marketplace integrations.
+Content Filter combines generic commercial plans with cloud marketplace integrations.
 The plan defines the customer's rate limit and monthly quota; the marketplace defines how the customer
 is onboarded, billed and controlled.
 
@@ -42,7 +42,7 @@ instance only).
 | `AZURE` | Full integration implemented: landing page, token resolution, activation, operations webhook and acknowledgement |
 | `AWS` | Present in the domain (`Marketplace`); onboarding integration pending |
 | `GCP` | Present in the domain (`Marketplace`); onboarding integration pending |
-| `RAPIDAPI` | Present in the domain (`Marketplace`); onboarding integration pending |
+| `RAPIDAPI` | Proxy authentication, plan mapping, lazy customer synchronization and subscription lifecycle webhook (immediate revocation/activation) implemented |
 
 Plans (`PlanTier`) are shared across marketplaces; each integration translates the
 marketplace `planId` to the corresponding tier. For Azure, the current mapping is:
@@ -55,6 +55,66 @@ marketplace `planId` to the corresponding tier. For Azure, the current mapping i
 | `enterprise` | `ENTERPRISE` |
 
 An unmapped `planId` raises `UnsupportedPlanError`.
+
+For RapidAPI, the default mapping from `X-RapidAPI-Subscription` is:
+
+| RapidAPI subscription | `PlanTier` |
+| --- | --- |
+| `FREE` | `FREE` |
+| `BASIC` | `BASIC` |
+| `PRO` | `PROFESSIONAL` |
+| `ULTRA` | `ENTERPRISE` |
+| `MEGA` | `ENTERPRISE` |
+| `CUSTOM` | `ENTERPRISE` |
+
+
+## RapidAPI flow
+
+RapidAPI terminates consumer authentication and proxies requests to the backend with
+`X-RapidAPI-Proxy-Secret`, `X-RapidAPI-Subscription`, `X-RapidAPI-User` and related
+headers. The backend:
+
+1. Detects RapidAPI requests by the presence of supported RapidAPI headers (proxy
+   secret, key, subscription, user or host).
+2. Validates `X-RapidAPI-Proxy-Secret` against `RAPIDAPI_PROXY_SECRET` (constant-time
+   comparison); if the secret is not configured on the server, returns `500`.
+3. When `RAPIDAPI_HOST` is configured, validates `X-RapidAPI-Host` (case-insensitive).
+4. Derives a stable internal subscriber ID by SHA-256 hashing `X-RapidAPI-Key` (or
+   `X-RapidAPI-User` as a fallback). The raw RapidAPI key is never persisted.
+5. Maps `X-RapidAPI-Subscription` to `PlanTier` (missing defaults to `FREE`;
+   unmapped value returns `403`).
+6. Creates or synchronizes the `Customer` (`marketplace=RAPIDAPI`, `plan=<mapped
+   tier>`) when Redis is configured and the record is missing or its plan changed. If
+   the stored customer is `SUSPENDED` or `UNSUBSCRIBED`, authentication returns `403`
+   and does not reactivate it from request headers.
+7. Enforces the mapped plan's per-second limit and monthly quota, even when Redis is
+   not configured (the customer is kept in the request state for the rate limiter).
+
+### Subscription lifecycle webhook
+
+`POST /v1/marketplace/rapidapi/webhook` allows immediate revocation instead of
+waiting for the next request. It is public relative to `X-API-Key` but requires
+`X-RapidAPI-Webhook-Secret` matching `RAPIDAPI_WEBHOOK_SECRET` (or
+`X-RapidAPI-Proxy-Secret` matching `RAPIDAPI_PROXY_SECRET` as fallback) and
+`REDIS_URL` to persist the status change.
+
+- Cancellation/unsubscription events (`subscription.cancelled`, `canceled`,
+  `unsubscribed`, `deleted`, `expired`, or statuses such as `CANCELED`/`INACTIVE`)
+  set the customer to `UNSUBSCRIBED`. If the subscriber has no record yet, a revoked
+  placeholder is stored so a later request cannot activate it.
+- Activation events (`subscription.created`, `activated`, `reinstated`, status
+  `ACTIVE`) set the customer back to `ACTIVE`.
+- The payload is normalized across common field names (`event`/`type`/`action`,
+  `user`/`username`, `api_key`/`rapidapi_key`, `subscription_id`/`subscriptionId`,
+  `customer_id`/`customerId`) and nested `data`/`payload`/`subscription` objects.
+- The customer is matched by the same SHA-256 identity derivation used by request
+  authentication, so raw RapidAPI credentials are never stored. Other events are
+  acknowledged with `204` and ignored.
+
+Configure the plan mapping with `RAPIDAPI_PLAN_MAPPING`. Note that RapidAPI's
+documented subscription values are `BASIC`, `PRO`, `ULTRA`, `MEGA` and `CUSTOM`; if
+your RapidAPI plan uses a FREE or custom name, confirm the header value in a real
+request and adjust the mapping.
 
 ## Azure Marketplace flow
 
@@ -124,6 +184,12 @@ AZURE_TENANT_ID=
 AZURE_CLIENT_ID=
 AZURE_CLIENT_SECRET=
 AZURE_MARKETPLACE_API_BASE_URL=https://marketplaceapi.microsoft.com/api
+
+# RapidAPI
+RAPIDAPI_PROXY_SECRET=
+RAPIDAPI_HOST=
+RAPIDAPI_WEBHOOK_SECRET=
+RAPIDAPI_PLAN_MAPPING=FREE=FREE,BASIC=BASIC,PRO=PROFESSIONAL,ULTRA=ENTERPRISE,MEGA=ENTERPRISE,CUSTOM=ENTERPRISE
 ```
 
 ## Implementation notes
@@ -132,6 +198,9 @@ AZURE_MARKETPLACE_API_BASE_URL=https://marketplaceapi.microsoft.com/api
   usage events is not yet connected to a use case or endpoint.
 - The Azure integration should be validated against the current Microsoft documentation
   and tested with a real Partner Center test subscription before production.
-- To add AWS, GCP or RapidAPI, replicate the marketplace port, gateway, use cases and
-  route structure, reusing `Customer`, `PlanTier`, `CustomerStatus` and the customer
+- To add AWS or GCP, replicate the marketplace port, gateway, use cases and route
+  structure, reusing `Customer`, `PlanTier`, `CustomerStatus` and the customer
   repository.
+- RapidAPI revocation is immediate when the webhook is configured and `REDIS_URL` is
+  available. Without the webhook, status/plan changes are still synchronized lazily on
+  the next request through `X-RapidAPI-Subscription`.
